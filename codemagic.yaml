@@ -33,3 +33,42 @@ workflows:
           shasum -a 256 "$WORKDIR/out/separator-lite.mlmodelc.zip"
     artifacts:
       - coreml_build/out/separator-lite.mlmodelc.zip
+
+  compile_scnet_balanced:
+    name: Package SCNet Balanced (.mlmodelc)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    scripts:
+      - name: Pull bucket, compile if needed, and zip CoreML model
+        script: |
+          set -euo pipefail
+          WORKDIR="$CM_BUILD_DIR/scnet_build"
+          rm -rf "$WORKDIR"
+          mkdir -p "$WORKDIR/src" "$WORKDIR/compiled" "$WORKDIR/out"
+
+          python3 -m pip install --upgrade huggingface_hub
+          hf buckets sync hf://buckets/Dofiji1/scnet-base-bucket "$WORKDIR/src"
+
+          echo "=== BUCKET CONTENTS ==="
+          find "$WORKDIR/src" -maxdepth 4
+
+          MLMODELC="$(find "$WORKDIR/src" -maxdepth 5 -name '*.mlmodelc' -print -quit || true)"
+          if [ -z "$MLMODELC" ]; then
+            MLPKG="$(find "$WORKDIR/src" -maxdepth 5 -name '*.mlpackage' -print -quit || true)"
+            test -n "$MLPKG"
+            echo "Compiling $MLPKG..."
+            xcrun coremlcompiler compile "$MLPKG" "$WORKDIR/compiled"
+            MLMODELC="$(find "$WORKDIR/compiled" -maxdepth 3 -name '*.mlmodelc' -print -quit)"
+          fi
+
+          test -n "$MLMODELC"
+          cp -R "$MLMODELC" "$WORKDIR/compiled/separator-balanced.mlmodelc"
+
+          cd "$WORKDIR/compiled"
+          zip -r -q "$WORKDIR/out/separator-balanced.mlmodelc.zip" "separator-balanced.mlmodelc"
+
+          echo "=== ARTIFACT INFO ==="
+          stat -f "Bytes: %z" "$WORKDIR/out/separator-balanced.mlmodelc.zip"
+          shasum -a 256 "$WORKDIR/out/separator-balanced.mlmodelc.zip"
+    artifacts:
+      - scnet_build/out/separator-balanced.mlmodelc.zip
