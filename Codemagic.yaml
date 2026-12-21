@@ -1,0 +1,35 @@
+workflows:
+  compile_htdemucs_lite:
+    name: Compile HTDemucs Lite (.mlmodelc)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    scripts:
+      - name: Download, compile, and package CoreML model
+        script: |
+          set -euo pipefail
+          MODEL_URL="https://github.com/john-rocky/CoreML-Models/releases/download/demucs-v1/HTDemucs_SourceSeparation_F32.mlpackage.zip"
+          WORKDIR="$CM_BUILD_DIR/coreml_build"
+          rm -rf "$WORKDIR"
+          mkdir -p "$WORKDIR/src" "$WORKDIR/compiled" "$WORKDIR/out"
+
+          curl -fL "$MODEL_URL" -o "$WORKDIR/model.mlpackage.zip"
+          unzip -q "$WORKDIR/model.mlpackage.zip" -d "$WORKDIR/src"
+
+          MLPKG="$(find "$WORKDIR/src" -maxdepth 4 -name '*.mlpackage' -print -quit)"
+          test -n "$MLPKG"
+          echo "Found package: $MLPKG"
+
+          xcrun coremlcompiler compile "$MLPKG" "$WORKDIR/compiled"
+
+          MLMODELC="$(find "$WORKDIR/compiled" -maxdepth 2 -name '*.mlmodelc' -print -quit)"
+          test -n "$MLMODELC"
+          mv "$MLMODELC" "$WORKDIR/compiled/separator-lite.mlmodelc"
+
+          cd "$WORKDIR/compiled"
+          zip -r -q "$WORKDIR/out/separator-lite.mlmodelc.zip" "separator-lite.mlmodelc"
+
+          echo "=== ARTIFACT INFO ==="
+          stat -f "Bytes: %z" "$WORKDIR/out/separator-lite.mlmodelc.zip"
+          shasum -a 256 "$WORKDIR/out/separator-lite.mlmodelc.zip"
+    artifacts:
+      - coreml_build/out/separator-lite.mlmodelc.zip
